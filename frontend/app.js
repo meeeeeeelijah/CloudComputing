@@ -1,56 +1,28 @@
-/*
-  Person 3 should replace this with Person 1's deployed Azure Function URL.
-
-  Example:
-  https://your-function-app.azurewebsites.net/api/process-diet-data
-*/
+// Azure Function that returns the diet summary used by the charts and table.
 const API_ENDPOINT =
   "https://diet-analysis-func-6q470d.azurewebsites.net/api/process-diet-data";
 
+// Assumes the recipe endpoint is hosted by the same Function App.
+const RECIPES_ENDPOINT = new URL("/api/recipes", API_ENDPOINT).toString();
+
+const RECIPE_PAGE_SIZE = 10;
+
 let allResults = {};
 let filteredResults = {};
+let recipePage = 1;
+let recipeTotalPages = 1;
+let recipeSearchTimer;
 
 let barChart;
 let lineChart;
 let pieChart;
 
-const sampleData = {
-  paleo: {
-    average_protein_g: 88.67,
-    average_carbs_g: 129.55,
-    average_fat_g: 135.67,
-    recipe_count: 1274
-  },
-  vegan: {
-    average_protein_g: 56.16,
-    average_carbs_g: 254.0,
-    average_fat_g: 103.3,
-    recipe_count: 1522
-  },
-  keto: {
-    average_protein_g: 101.27,
-    average_carbs_g: 57.97,
-    average_fat_g: 153.12,
-    recipe_count: 1512
-  },
-  mediterranean: {
-    average_protein_g: 101.11,
-    average_carbs_g: 152.91,
-    average_fat_g: 101.42,
-    recipe_count: 1753
-  },
-  dash: {
-    average_protein_g: 69.28,
-    average_carbs_g: 160.54,
-    average_fat_g: 101.15,
-    recipe_count: 1745
-  }
-};
-
 const statusMessage = document.getElementById("statusMessage");
 const resultsTable = document.getElementById("resultsTable");
 const searchInput = document.getElementById("searchInput");
 const dietFilter = document.getElementById("dietFilter");
+const recipeStatus = document.getElementById("recipeStatus");
+const recipeResults = document.getElementById("recipeResults");
 
 function setStatus(message, type = "") {
   statusMessage.textContent = message;
@@ -58,14 +30,15 @@ function setStatus(message, type = "") {
 }
 
 function formatDietName(diet) {
-  return diet.charAt(0).toUpperCase() + diet.slice(1);
+  const name = String(diet || "");
+  return name ? name.charAt(0).toUpperCase() + name.slice(1) : "";
 }
 
 function normalizeApiData(data) {
   const source = data.results || data.data || data;
 
   if (!source || typeof source !== "object" || Array.isArray(source)) {
-    throw new Error("The API returned an invalid response.");
+    throw new Error("The dashboard API returned an invalid response.");
   }
 
   return source;
@@ -73,54 +46,43 @@ function normalizeApiData(data) {
 
 async function loadDashboardData() {
   const startTime = performance.now();
-
   setStatus("Loading data from the Azure Function...");
 
   try {
-    let data;
+    const response = await fetch(API_ENDPOINT, {
+      credentials: "include"
+    });
 
-    /*
-      This fallback allows Person 2 to develop the UI before the Azure
-      Function is deployed. Once Person 1 provides the endpoint, the API
-      response will be used automatically.
-    */
-    if (API_ENDPOINT.includes("YOUR-FUNCTION-APP")) {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      data = sampleData;
-      setStatus("Displaying sample data. Azure endpoint not configured.");
-    } else {
-      const response = await fetch(API_ENDPOINT);
-
-      if (!response.ok) {
-        throw new Error(`Request failed with status ${response.status}`);
-      }
-
-      data = normalizeApiData(await response.json());
-      setStatus("Data loaded successfully from Azure.", "success");
+    if (!response.ok) {
+      throw new Error(`Request failed with status ${response.status}`);
     }
 
+    const data = normalizeApiData(await response.json());
     allResults = data;
     filteredResults = { ...allResults };
 
-    const executionMilliseconds = Math.round(
-      performance.now() - startTime
-    );
-
     document.getElementById("executionTime").textContent =
-      `${executionMilliseconds} ms`;
+      `${Math.round(performance.now() - startTime)} ms`;
 
     populateDietFilter();
     renderDashboard();
+    setStatus("Data loaded successfully from Azure.", "success");
   } catch (error) {
-    console.error(error);
+    console.error("Unable to load dashboard data:", error);
     setStatus(`Unable to load dashboard data: ${error.message}`, "error");
   }
 }
 
 function populateDietFilter() {
+  const previousSelection = dietFilter.value;
   const diets = Object.keys(allResults).sort();
 
-  dietFilter.innerHTML = `<option value="all">All Diet Types</option>`;
+  dietFilter.replaceChildren();
+
+  const allOption = document.createElement("option");
+  allOption.value = "all";
+  allOption.textContent = "All Diet Types";
+  dietFilter.appendChild(allOption);
 
   diets.forEach((diet) => {
     const option = document.createElement("option");
@@ -128,20 +90,17 @@ function populateDietFilter() {
     option.textContent = formatDietName(diet);
     dietFilter.appendChild(option);
   });
+
+  dietFilter.value = diets.includes(previousSelection) ? previousSelection : "all";
 }
 
 function applyFilters() {
-  const searchTerm = searchInput.value.trim().toLowerCase();
   const selectedDiet = dietFilter.value;
 
   filteredResults = Object.fromEntries(
-    Object.entries(allResults).filter(([diet]) => {
-      const matchesSearch = diet.toLowerCase().includes(searchTerm);
-      const matchesDiet =
-        selectedDiet === "all" || selectedDiet === diet;
-
-      return matchesSearch && matchesDiet;
-    })
+    Object.entries(allResults).filter(
+      ([diet]) => selectedDiet === "all" || selectedDiet === diet
+    )
   );
 
   renderDashboard();
@@ -150,8 +109,11 @@ function applyFilters() {
 function clearFilters() {
   searchInput.value = "";
   dietFilter.value = "all";
+  recipePage = 1;
   filteredResults = { ...allResults };
+
   renderDashboard();
+  loadRecipes();
 }
 
 function renderDashboard() {
@@ -169,36 +131,42 @@ function updateMetadata(values) {
     0
   );
 
-  document.getElementById("dietCount").textContent = values.length;
+  document.getElementById("dietCount").textContent = String(values.length);
   document.getElementById("recipeCount").textContent =
     totalRecipes.toLocaleString();
 }
 
 function updateTable(diets, values) {
+  resultsTable.replaceChildren();
+
   if (values.length === 0) {
-    resultsTable.innerHTML = `
-      <tr>
-        <td colspan="5">No matching diet types found.</td>
-      </tr>
-    `;
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 5;
+    cell.textContent = "No matching diet types found.";
+    row.appendChild(cell);
+    resultsTable.appendChild(row);
     return;
   }
 
-  resultsTable.innerHTML = diets
-    .map((diet, index) => {
-      const item = values[index];
+  diets.forEach((diet, index) => {
+    const item = values[index];
+    const row = document.createElement("tr");
 
-      return `
-        <tr>
-          <td>${formatDietName(diet)}</td>
-          <td>${Number(item.average_protein_g).toFixed(2)}</td>
-          <td>${Number(item.average_carbs_g).toFixed(2)}</td>
-          <td>${Number(item.average_fat_g).toFixed(2)}</td>
-          <td>${Number(item.recipe_count).toLocaleString()}</td>
-        </tr>
-      `;
-    })
-    .join("");
+    [
+      formatDietName(diet),
+      Number(item.average_protein_g || 0).toFixed(2),
+      Number(item.average_carbs_g || 0).toFixed(2),
+      Number(item.average_fat_g || 0).toFixed(2),
+      Number(item.recipe_count || 0).toLocaleString()
+    ].forEach((value) => {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.appendChild(cell);
+    });
+
+    resultsTable.appendChild(row);
+  });
 }
 
 function destroyCharts() {
@@ -213,14 +181,7 @@ function updateCharts(diets, values) {
   destroyCharts();
 
   const labels = diets.map(formatDietName);
-
-  const chartColors = [
-    "#64a0f4",
-    "#13b981",
-    "#c77df1",
-    "#ff9f43",
-    "#ff6b81"
-  ];
+  const chartColors = ["#64a0f4", "#13b981", "#c77df1", "#ff9f43", "#ff6b81"];
 
   const commonOptions = {
     responsive: true,
@@ -234,20 +195,12 @@ function updateCharts(diets, values) {
     },
     scales: {
       x: {
-        ticks: {
-          color: "#b8c2d0"
-        },
-        grid: {
-          color: "#292d35"
-        }
+        ticks: { color: "#b8c2d0" },
+        grid: { color: "#292d35" }
       },
       y: {
-        ticks: {
-          color: "#b8c2d0"
-        },
-        grid: {
-          color: "#292d35"
-        }
+        ticks: { color: "#b8c2d0" },
+        grid: { color: "#292d35" }
       }
     }
   };
@@ -259,17 +212,17 @@ function updateCharts(diets, values) {
       datasets: [
         {
           label: "Protein (g)",
-          data: values.map((item) => item.average_protein_g),
+          data: values.map((item) => Number(item.average_protein_g || 0)),
           backgroundColor: "#64a0f4"
         },
         {
           label: "Carbs (g)",
-          data: values.map((item) => item.average_carbs_g),
+          data: values.map((item) => Number(item.average_carbs_g || 0)),
           backgroundColor: "#13b981"
         },
         {
           label: "Fat (g)",
-          data: values.map((item) => item.average_fat_g),
+          data: values.map((item) => Number(item.average_fat_g || 0)),
           backgroundColor: "#c77df1"
         }
       ]
@@ -284,7 +237,7 @@ function updateCharts(diets, values) {
       datasets: [
         {
           label: "Recipe Count",
-          data: values.map((item) => item.recipe_count),
+          data: values.map((item) => Number(item.recipe_count || 0)),
           borderColor: "#4dd0e1",
           backgroundColor: "rgba(77, 208, 225, 0.2)",
           pointBackgroundColor: "#4dd0e1",
@@ -304,7 +257,7 @@ function updateCharts(diets, values) {
       datasets: [
         {
           label: "Recipe Distribution",
-          data: values.map((item) => item.recipe_count),
+          data: values.map((item) => Number(item.recipe_count || 0)),
           backgroundColor: chartColors
         }
       ]
@@ -323,19 +276,115 @@ function updateCharts(diets, values) {
   });
 }
 
+async function loadRecipes() {
+  const params = new URLSearchParams({
+    q: searchInput.value.trim(),
+    diet: dietFilter.value,
+    page: String(recipePage),
+    pageSize: String(RECIPE_PAGE_SIZE)
+  });
+
+  recipeStatus.textContent = "Loading recipes...";
+  recipeResults.replaceChildren();
+
+  try {
+    const response = await fetch(`${RECIPES_ENDPOINT}?${params}`, {
+      credentials: "include"
+    });
+
+    if (!response.ok) {
+      throw new Error(`Request failed with status ${response.status}`);
+    }
+
+    const data = await response.json();
+
+    // Expected API response: { items: [...], page: 1, totalPages: 4 }
+    if (!data || !Array.isArray(data.items)) {
+      throw new Error("The recipe API response must contain an items array.");
+    }
+
+    recipeTotalPages = Math.max(1, Number(data.totalPages) || 1);
+    recipePage = Math.min(recipePage, recipeTotalPages);
+
+    data.items.forEach((recipe) => {
+      const row = document.createElement("tr");
+      const details = recipe.description || recipe.ingredients || "";
+
+      [
+        recipe.name || recipe.title || "",
+        recipe.diet_type || recipe.diet || "",
+        Array.isArray(details) ? details.join(", ") : String(details)
+      ].forEach((value) => {
+        const cell = document.createElement("td");
+        cell.textContent = String(value);
+        row.appendChild(cell);
+      });
+
+      recipeResults.appendChild(row);
+    });
+
+    document.getElementById("pageStatus").textContent =
+      `Page ${recipePage} of ${recipeTotalPages}`;
+    document.getElementById("previousPage").disabled = recipePage <= 1;
+    document.getElementById("nextPage").disabled =
+      recipePage >= recipeTotalPages;
+
+    recipeStatus.textContent = data.items.length
+      ? `Showing ${data.items.length} recipes.`
+      : "No recipes matched your search.";
+  } catch (error) {
+    console.error("Unable to load recipes:", error);
+    recipeStatus.textContent = `Unable to load recipes: ${error.message}`;
+    document.getElementById("pageStatus").textContent = `Page ${recipePage}`;
+    document.getElementById("previousPage").disabled = recipePage <= 1;
+    document.getElementById("nextPage").disabled = true;
+  }
+}
+
 document
   .getElementById("refreshButton")
   .addEventListener("click", loadDashboardData);
 
 document
   .getElementById("applyFilterButton")
-  .addEventListener("click", applyFilters);
+  .addEventListener("click", () => {
+    recipePage = 1;
+    applyFilters();
+    loadRecipes();
+  });
 
 document
   .getElementById("clearFilterButton")
   .addEventListener("click", clearFilters);
 
-searchInput.addEventListener("input", applyFilters);
-dietFilter.addEventListener("change", applyFilters);
+searchInput.addEventListener("input", () => {
+  recipePage = 1;
+  clearTimeout(recipeSearchTimer);
+  recipeSearchTimer = setTimeout(loadRecipes, 300);
+});
 
-loadDashboardData();
+dietFilter.addEventListener("change", () => {
+  recipePage = 1;
+  applyFilters();
+  loadRecipes();
+});
+
+document.getElementById("previousPage").addEventListener("click", () => {
+  if (recipePage > 1) {
+    recipePage -= 1;
+    loadRecipes();
+  }
+});
+
+document.getElementById("nextPage").addEventListener("click", () => {
+  if (recipePage < recipeTotalPages) {
+    recipePage += 1;
+    loadRecipes();
+  }
+});
+
+// auth.js should dispatch this event after confirming a valid login/session.
+document.addEventListener("auth:ready", () => {
+  loadDashboardData();
+  loadRecipes();
+});

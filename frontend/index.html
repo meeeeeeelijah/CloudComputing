@@ -12,11 +12,60 @@
 
 <body>
     <header>
-        <h1>Nutritional Insights</h1>
-        <p>Cloud-based diet and nutrition analysis dashboard</p>
+        <div>
+            <h1>Nutritional Insights</h1>
+            <p>Cloud-based diet and nutrition analysis dashboard</p>
+        </div>
+
+        <div id="userMenu" class="user-menu" hidden>
+            <span id="loggedInUser"></span>
+            <button id="logoutButton" class="gray-button" type="button">Log out</button>
+        </div>
     </header>
 
-    <main>
+    <section id="authView" class="auth-panel">
+        <h2 id="authTitle">Log in to Nutritional Insights</h2>
+
+        <form id="loginForm">
+            <label for="loginEmail">Email</label>
+            <input id="loginEmail" type="email" autocomplete="email" required />
+
+            <label for="loginPassword">Password</label>
+            <input id="loginPassword" type="password" autocomplete="current-password" required />
+
+            <button class="blue-button" type="submit">Log in</button>
+        </form>
+
+        <form id="registerForm" hidden>
+            <label for="registerName">Name</label>
+            <input id="registerName" type="text" autocomplete="name" required />
+
+            <label for="registerEmail">Email</label>
+            <input id="registerEmail" type="email" autocomplete="email" required />
+
+            <label for="registerPassword">Password</label>
+            <input id="registerPassword" type="password" autocomplete="new-password" minlength="8" required />
+
+            <button class="blue-button" type="submit">Create account</button>
+        </form>
+
+        <p id="authMessage" class="status-message" role="status"></p>
+
+        <button id="toggleAuthMode" class="text-button" type="button">
+            Need an account? Register
+        </button>
+
+        <div class="oauth-buttons">
+            <button class="blue-button" data-provider="google" type="button">
+                Continue with Google
+            </button>
+            <button class="blue-button" data-provider="github" type="button">
+                Continue with GitHub
+            </button>
+        </div>
+    </section>
+
+    <main id="dashboardView" hidden>
         <section class="intro">
             <h2>Explore Nutritional Insights</h2>
             <p>
@@ -46,22 +95,50 @@
             <h2>Filters and Data Interaction</h2>
 
             <div class="controls">
-                <input id="searchInput" type="search" placeholder="Search by diet type" />
+                <input id="searchInput" type="search" placeholder="Search recipes by keyword" />
 
                 <select id="dietFilter">
                     <option value="all">All Diet Types</option>
                 </select>
 
-                <button id="applyFilterButton" class="purple-button">
+                <button id="applyFilterButton" class="purple-button" type="button">
                     Apply Filter
                 </button>
 
-                <button id="clearFilterButton" class="gray-button">
+                <button id="clearFilterButton" class="gray-button" type="button">
                     Clear
                 </button>
 
-                <button id="refreshButton" class="green-button">
+                <button id="refreshButton" class="green-button" type="button">
                     Refresh Data
+                </button>
+            </div>
+        </section>
+
+        <section class="recipes-section">
+            <h2>Recipes</h2>
+            <p id="recipeStatus" class="status-message" role="status"></p>
+
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Recipe</th>
+                            <th>Diet Type</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody id="recipeResults"></tbody>
+                </table>
+            </div>
+
+            <div class="pagination">
+                <button id="previousPage" class="gray-button" type="button">
+                    Previous
+                </button>
+                <span id="pageStatus" aria-live="polite">Page 1</span>
+                <button id="nextPage" class="gray-button" type="button">
+                    Next
                 </button>
             </div>
         </section>
@@ -100,7 +177,7 @@
             <h2>Diet Summary</h2>
 
             <p id="statusMessage" class="status-message">
-                Loading sample dashboard data...
+                Loading dashboard data...
             </p>
 
             <div class="table-container">
@@ -114,7 +191,6 @@
                             <th>Recipe Count</th>
                         </tr>
                     </thead>
-
                     <tbody id="resultsTable"></tbody>
                 </table>
             </div>
@@ -122,9 +198,10 @@
     </main>
 
     <footer>
-        <p>Cloud Dashboard Project - Phase 2</p>
+        <p>Cloud Dashboard Project - Phase 3</p>
     </footer>
 
+    <script src="auth.js"></script>
     <script src="app.js"></script>
 </body>
 
