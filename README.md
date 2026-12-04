@@ -55,3 +55,15 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy-azure.ps1
 ```
 
 The deployed function URL is saved to `azure-deployment.json`. Setup details: `docs/AZURE_BACKEND.md`.
+
+## Phase 3 - Data pipeline and caching (Member 1)
+
+All_Diets.csv changes fire an Event Grid blob trigger that cleans the data once, saves `processed/cleaned_diets.csv`, and stores every visualization result in Cosmos DB. Dashboard requests read the stored results; `/api/recipes` provides diet filtering, keyword search and pagination.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\deploy-azure.ps1 -FrontendOrigin https://<static-web-app>.azurestaticapps.net
+powershell -ExecutionPolicy Bypass -File scripts\demo-pipeline.ps1 -Version 2
+```
+
+API reference, cleaning steps and demo script: `docs/PHASE3_PIPELINE.md`.
+

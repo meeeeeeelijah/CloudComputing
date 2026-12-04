@@ -6,7 +6,10 @@
     "storageAccount":  "dietdata6q470d",
     "blobContainer":  "diet-data",
     "datasetBlob":  "All_Diets.csv",
+    "cosmosAccount":  "diet-cosmos-6q470d",
     "functionApp":  "diet-analysis-func-6q470d",
     "functionUrl":  "https://diet-analysis-func-6q470d.azurewebsites.net/api/process-diet-data",
-    "lastDeployedUtc":  "2026-11-06T23:11:02.3197914Z"
+    "apiBaseUrl":  "https://diet-analysis-func-6q470d.azurewebsites.net/api",
+    "frontendOrigin":  "https://lively-meadow-0eca6ef1e.5.azurestaticapps.net",
+    "lastDeployedUtc":  "2026-12-04T06:09:08.3618276Z"
 }

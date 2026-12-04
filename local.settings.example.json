@@ -5,7 +5,15 @@
     "FUNCTIONS_WORKER_RUNTIME": "python",
     "BLOB_CONNECTION_STRING": "UseDevelopmentStorage=true",
     "BLOB_CONTAINER": "diet-data",
-    "BLOB_NAME": "All_Diets.csv"
+    "BLOB_NAME": "All_Diets.csv",
+    "BLOB_TRIGGER_SOURCE": "LogsAndContainerScan",
+    "CLEAN_BLOB_NAME": "processed/cleaned_diets.csv",
+    "RESULTS_BLOB_PREFIX": "processed/",
+    "RESULTS_CACHE_SECONDS": "60",
+    "RECIPES_REVALIDATE_SECONDS": "30",
+    "COSMOS_CONNECTION_STRING": "",
+    "COSMOS_DATABASE": "dietdb",
+    "COSMOS_CONTAINER": "results"
   },
   "Host": {
     "CORS": "*"
