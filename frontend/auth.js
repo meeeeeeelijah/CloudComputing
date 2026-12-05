@@ -1,6 +1,6 @@
 // These routes must be implemented by your backend.
 // If the API is on another host, replace this with its full HTTPS URL.
-const AUTH_API = "/api/auth";
+const AUTH_API = "https://diet-analysis-func-6q470d.azurewebsites.net/api/auth";
 
 const authView = document.getElementById("authView");
 const dashboardView = document.getElementById("dashboardView");

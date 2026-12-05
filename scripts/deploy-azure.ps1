@@ -87,7 +87,8 @@ Step "Creating resource group $ResourceGroup"
 $existingRgLocation = az group show --name $ResourceGroup --query location -o tsv 2>$null
 if ($LASTEXITCODE -eq 0 -and $existingRgLocation) {
     Write-Host "Already exists in $existingRgLocation"
-} else {
+}
+else {
     Invoke-Az group create --name $ResourceGroup --location $Location -o none
 }
 
@@ -97,7 +98,8 @@ if ($LASTEXITCODE -ne 0) {
     Invoke-Az storage account create --name $StorageAccount --resource-group $ResourceGroup `
         --location $Location --sku Standard_LRS --kind StorageV2 `
         --allow-blob-public-access false --min-tls-version TLS1_2 --https-only true -o none
-} else {
+}
+else {
     Write-Host "Already exists"
 }
 $storageId = Invoke-Az storage account show --name $StorageAccount --resource-group $ResourceGroup --query id -o tsv
@@ -112,7 +114,8 @@ $blobExists = Invoke-Az storage blob exists --container-name $ContainerName --na
 if ($blobExists -ne "true") {
     Invoke-Az storage blob upload --container-name $ContainerName --name $BlobName --file $DatasetPath --overwrite -o none
     Write-Host "Uploaded $BlobName"
-} else {
+}
+else {
     Write-Host "$BlobName already in storage (use scripts\demo-pipeline.ps1 to upload a new version)"
 }
 Remove-Item Env:AZURE_STORAGE_ACCOUNT, Env:AZURE_STORAGE_KEY
@@ -125,7 +128,8 @@ if (-not $SkipCosmos) {
         Invoke-Az cosmosdb create --name $CosmosAccount --resource-group $ResourceGroup `
             --locations regionName=$CosmosLocation failoverPriority=0 isZoneRedundant=False `
             --capabilities EnableServerless --default-consistency-level Session -o none
-    } else {
+    }
+    else {
         Write-Host "Already exists"
     }
     az cosmosdb sql database show --account-name $CosmosAccount --resource-group $ResourceGroup --name $CosmosDatabase -o none 2>$null
@@ -140,7 +144,8 @@ if (-not $SkipCosmos) {
     $cosmosConnection = Invoke-Az cosmosdb keys list --name $CosmosAccount --resource-group $ResourceGroup `
         --type connection-strings --query "connectionStrings[0].connectionString" -o tsv
     Write-Host "Database '$CosmosDatabase', container '$CosmosContainer' ready"
-} else {
+}
+else {
     Write-Host "`nSkipping Cosmos DB - results will be cached as JSON in blob storage" -ForegroundColor Yellow
 }
 
@@ -156,7 +161,8 @@ function Test-FunctionApp([int]$Tries = 1) {
 
 if (Test-FunctionApp) {
     Write-Host "Already exists"
-} else {
+}
+else {
     az functionapp create --name $FunctionApp --resource-group $ResourceGroup `
         --subscription $subscription.id --storage-account $StorageAccount `
         --flexconsumption-location $Location --runtime python --runtime-version $PythonVersion -o none
@@ -194,7 +200,8 @@ if ($cosmosConnection) {
 try {
     [System.IO.File]::WriteAllText($settingsFile, (ConvertTo-Json -InputObject $settings))
     Invoke-Az functionapp config appsettings set --name $FunctionApp --resource-group $ResourceGroup --settings "@$settingsFile" -o none
-} finally {
+}
+finally {
     Remove-Item $settingsFile -ErrorAction SilentlyContinue
 }
 if (-not $cosmosConnection) {
@@ -215,7 +222,8 @@ if ($FrontendOrigin) {
     }
     Invoke-Az functionapp cors credentials --name $FunctionApp --resource-group $ResourceGroup --enable true -o none
     Write-Host "Allowed origins: $($wanted -join ', ') (credentials enabled for login cookies)"
-} else {
+}
+else {
     if ($origins -notcontains "*") {
         Invoke-Az functionapp cors add --name $FunctionApp --resource-group $ResourceGroup --allowed-origins '*' -o none
     }
@@ -235,7 +243,7 @@ if (-not $deployed) {
     Write-Host "Deploying with zip package instead"
     $zipPath = Join-Path $env:TEMP "diet-function-$Suffix.zip"
     Remove-Item $zipPath -ErrorAction SilentlyContinue
-    Compress-Archive -Path function_app.py, pipeline.py, result_store.py, host.json, requirements.txt -DestinationPath $zipPath -ErrorAction Stop
+    Compress-Archive -Path function_app.py, auth_backend.py, pipeline.py, result_store.py, host.json, requirements.txt -DestinationPath $zipPath -ErrorAction Stop
     Invoke-Az functionapp deployment source config-zip --name $FunctionApp --resource-group $ResourceGroup `
         --src $zipPath --build-remote true -o none
     Remove-Item $zipPath -ErrorAction SilentlyContinue
@@ -269,7 +277,8 @@ if ($LASTEXITCODE -ne 0) {
         --included-event-types Microsoft.Storage.BlobCreated `
         --subject-begins-with "/blobServices/default/containers/$ContainerName/blobs/$BlobName" -o none
     Write-Host "Event subscription '$EventSubscriptionName' created"
-} else {
+}
+else {
     Invoke-Az eventgrid event-subscription update --name $EventSubscriptionName --source-resource-id $storageId --endpoint $webhook -o none
     Write-Host "Event subscription '$EventSubscriptionName' updated"
 }
@@ -280,7 +289,8 @@ $run = $null
 for ($attempt = 1; $attempt -le 6 -and -not $run; $attempt++) {
     try {
         $run = Invoke-RestMethod -Uri "$ApiBase/pipeline/run?code=$functionKey" -Method Post -TimeoutSec 180
-    } catch {
+    }
+    catch {
         Write-Host "  Attempt $attempt failed ($($_.Exception.Message)). Waiting 20 seconds..."
         Start-Sleep -Seconds 20
     }
@@ -288,7 +298,8 @@ for ($attempt = 1; $attempt -le 6 -and -not $run; $attempt++) {
 if (-not $run) { Fail "Pipeline run did not respond. Check Log stream in the portal, then re-run." }
 if ($run.processed) {
     Write-Host "Processed run #$($run.run_number): $($run.cleaning.rows_clean) clean rows in $($run.total_ms) ms"
-} else {
+}
+else {
     Write-Host "Already processed - dataset unchanged, nothing recalculated"
 }
 
